@@ -65,3 +65,6 @@ PYME/experimental/func_octree.c
 *.log
 *.log.*
 PYME/Acquire/webui/dist*
+# generated installers (built from *.in templates by installers/build-install-python-microscopy.sh)
+installers/install-python-microscopy.bat
+installers/windows/Output/
