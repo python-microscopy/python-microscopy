@@ -29,13 +29,39 @@
 
 # Try/pass removed to reveal loading issues
 # unclear why try ... pass block was present in the first place TODO - check for potential regressions caused by removal
-from threading import Lock, _register_atexit
+import atexit
+import threading
 
 import javabridge
 import bioformats
 
 _vm_started = False
-_vm_lock = Lock()
+_vm_lock = threading.Lock()
+
+
+def _start_vm():
+    javabridge.start_vm(class_path=bioformats.JARS, run_headless=True)
+
+
+def _start_vm_with_daemon_monitor():
+    """Start a daemon JVM monitor on Python versions without a pre-join hook."""
+    errors = []
+
+    def start_on_daemon():
+        try:
+            _start_vm()
+            if javabridge.get_env() is not None:
+                javabridge.detach()
+        except BaseException as error:
+            errors.append(error)
+
+    starter = threading.Thread(target=start_on_daemon, daemon=True)
+    starter.start()
+    starter.join()
+    if errors:
+        raise errors[0]
+    javabridge.attach()
+    atexit.register(javabridge.kill_vm)
 
 
 def ensure_VM():
@@ -43,10 +69,13 @@ def ensure_VM():
     global _vm_started
     with _vm_lock:
         if not _vm_started:
-            javabridge.start_vm(class_path=bioformats.JARS, run_headless=True)
-            # A JVM cannot be restarted. Shut it down before Python joins
-            # javabridge's non-daemon monitor thread at interpreter exit.
-            _register_atexit(javabridge.kill_vm)
+            register_early_shutdown = getattr(threading, '_register_atexit', None)
+            if register_early_shutdown is None:
+                _start_vm_with_daemon_monitor()
+            else:
+                _start_vm()
+                # Stop the non-daemon JVM monitor before Python joins it.
+                register_early_shutdown(javabridge.kill_vm)
             _vm_started = True
 
 
