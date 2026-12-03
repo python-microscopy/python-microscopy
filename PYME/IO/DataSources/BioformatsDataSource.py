@@ -29,26 +29,25 @@
 
 # Try/pass removed to reveal loading issues
 # unclear why try ... pass block was present in the first place TODO - check for potential regressions caused by removal
+from threading import Lock, _register_atexit
+
 import javabridge
 import bioformats
 
-numVMRefs = 0
+_vm_started = False
+_vm_lock = Lock()
+
 
 def ensure_VM():
-    global numVMRefs
-    
-    if numVMRefs <1:
-        javabridge.start_vm(class_path=bioformats.JARS, run_headless=True)
-    
-    numVMRefs += 1
-    
-def release_VM():
-    global numVMRefs
-    numVMRefs -=1
-    
-    if numVMRefs < 1:
-        javabridge.kill_vm()
-    
+    """Start the process's Bio-Formats JVM if needed."""
+    global _vm_started
+    with _vm_lock:
+        if not _vm_started:
+            javabridge.start_vm(class_path=bioformats.JARS, run_headless=True)
+            # A JVM cannot be restarted. Shut it down before Python joins
+            # javabridge's non-daemon monitor thread at interpreter exit.
+            _register_atexit(javabridge.kill_vm)
+            _vm_started = True
 
 
 from PYME.IO.FileUtils.nameUtils import getFullExistingFilename
@@ -106,9 +105,6 @@ class BioformatsFile(bioformats.ImageReader):
                     self._series_names.append('Image {}'.format(_i))
                     
         return self._series_names
-
-    def __del__(self):
-        release_VM()
 
 class DataSource(XYTCDataSource):
     moduleName = 'BioformatsDataSource'
@@ -172,7 +168,3 @@ class DataSource(XYTCDataSource):
 
     def reloadData(self):
         pass
-    
-    # Moved to BioformatsFile
-    # def __del__(self):
-    #     release_VM()
