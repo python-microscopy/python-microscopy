@@ -454,12 +454,14 @@ class BaseHDFSource(FitResultsSource):
                 h5f = h5rFile.openH5R(h5fFile)
         
             with h5f:
+                try:
+                    table = getattr(h5f._h5file.root, tablename)
+                except (AttributeError, tables.NoSuchNodeError) as exc:
+                    raise RuntimeError('Was expecting to find a "%s" table' % tablename) from exc
                 self.fitResults = h5f.getTableData(tablename, slice(None))
-                if (len(self.fitResults) == 0):
-                    raise RuntimeError('Was expecting to find a "%s" table' % tablename)
-                
+
                 #allow access using unnested original names
-                self._keys = unNestNames(getattr(h5f._h5file.root, tablename).description._v_nested_names)
+                self._keys = unNestNames(table.description._v_nested_names)
             
         #close the hdf file (if we opened it)
         #if self._own_file:
