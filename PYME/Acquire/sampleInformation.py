@@ -189,10 +189,12 @@ class SampleInfoDialog(wx.Dialog):
         sizer2.AddStretchSpacer()
 
         btRefresh = wx.Button(self, wx.ID_ADD, 'Refresh')
+        btRefresh.SetToolTip('Reload slides matching the current creator, slide reference, and structure filters.')
         sizer2.Add(btRefresh, 0, wx.ALL, 5)
         btRefresh.Bind(wx.EVT_BUTTON, self.OnFilterChange)
 
         btAdd = wx.Button(self, wx.ID_ADD, 'New Slide')
+        btAdd.SetToolTip('Open the slide database in your browser to add a slide.')
         sizer2.Add(btAdd, 0, wx.ALL, 5)
         btAdd.Bind(wx.EVT_BUTTON, self.OnAddSlide)
 
