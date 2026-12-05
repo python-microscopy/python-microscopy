@@ -88,7 +88,6 @@ def arrangeNodes(dg):
             if si in forward_deps.keys():
                 outputs = forward_deps[si]
                 fd_ys = []
-                fd_ws = []
                 
                 if (isinstance(si,six.string_types)):
                     pass
@@ -120,12 +119,9 @@ def arrangeNodes(dg):
                                         gnodes = []
                             
                                     fd_ys += [ips[rr][1] for rr in gnodes if rr in ips.keys()]
-                                    fd_ws += [1.0/(1 + ips[rr][0] - xc) for rr in gnodes if rr in ips.keys()]
                 
                 if len(fd_ys) > 0:
                     ypf = np.mean(fd_ys)
-                    #fd_ws = np.array(fd_ws)
-                    #ypf = np.sum(np.array(fd_ys)*fd_ws)/np.sum(fd_ws)
                     
                     #print ypf
     
