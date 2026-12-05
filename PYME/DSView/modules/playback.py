@@ -20,11 +20,13 @@
 #
 ##################
 import os
+import numpy as np
 
 #import PYME.ui.autoFoldPanel as afp
 import PYME.ui.manualFoldPanel as afp
 import wx
 from PYME import resources
+from PYME.IO.DataSources.ArrayDataSource import ArrayDataSource, XYZTCArrayDataSource
 from PYME.ui.mytimer import mytimer
 
 
@@ -76,7 +78,7 @@ class PlayPanel(wx.Panel):
         self.DestroyChildren() #clean out existing gui
 
         self.slPlayPos = wx.Slider(self, -1, 0, 0, 100, style=wx.SL_HORIZONTAL)
-        self.slPlayPos.Bind(wx.EVT_SCROLL_THUMBTRACK, self.OnPlayPosChanged)
+        self.slPlayPos.Bind(wx.EVT_SCROLL_THUMBTRACK, self.OnPlayPosDrag)
         self.slPlayPos.Bind(wx.EVT_SCROLL_THUMBRELEASE, self.OnPlayPosChanged)
         self.slPlayPos.Bind(wx.EVT_SCROLL_LINEUP, self.OnPlayPosChanged)
         self.slPlayPos.Bind(wx.EVT_SCROLL_LINEDOWN, self.OnPlayPosChanged)
@@ -158,6 +160,14 @@ class PlayPanel(wx.Panel):
         if self.tPlay.IsRunning():
             self.tPlay.Stop()
             self.tPlay.Start(int(1000./self.slPlaySpeed.GetValue()))
+
+    def OnPlayPosDrag(self, event):
+        # Disk-backed and lazy stacks update when the thumb is released.
+        source = self.do.ds
+        if isinstance(source, (ArrayDataSource, XYZTCArrayDataSource)):
+            data = source.data
+            if isinstance(data, np.ndarray) and not isinstance(data, np.memmap):
+                self.OnPlayPosChanged(event)
 
     def OnPlayPosChanged(self, event):
         self.moving = True #hide refreshes that we generate ourselves
