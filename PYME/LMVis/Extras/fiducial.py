@@ -46,7 +46,7 @@ def drift_correct(pipeline):
     finally:
         dialog.Destroy()
 
-    source_keys = pipeline.dataSources[source_name].keys()
+    source_keys = set(pipeline.dataSources[source_name].keys())
     filters = {'error_x': [0, 10]} if 'error_x' in source_keys else {}
     if 'sig' in source_keys:
         dialog = wx.TextEntryDialog(None, 'Diameter (nm): ', 'Enter Fiducial Size', str(pipeline.mdh.getOrDefault('Analysis.FiducialSize', 1000)))
