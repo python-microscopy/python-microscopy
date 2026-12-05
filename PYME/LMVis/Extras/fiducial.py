@@ -24,10 +24,31 @@ def drift_correct(pipeline):
     global id_filter
     import numpy as np
     import matplotlib.pyplot as plt
+    from traitsui.api import Item, View
     #pipeline=visgui.pipeline
 
-    filters = {'error_x': [0, 10]}
-    if 'sig' in pipeline.keys():
+    generated = {'filtered_fiducials', 'clumped_fiducials', 'selected_fiducials',
+                 'corrected_localizations', 'corrected_fiducials'}
+    sources = sorted(name for name, source in pipeline.dataSources.items()
+                     if name not in generated and hasattr(source, 'keys')
+                     and {'x', 'y'}.issubset(source.keys()))
+    if not sources:
+        wx.MessageBox('No data source with x and y coordinates is available.', 'Fiducial correction')
+        return
+    dialog = wx.SingleChoiceDialog(None, 'Fiducial data source', 'Fiducial correction', sources)
+    default = 'Fiducials' if 'Fiducials' in sources else pipeline.selectedDataSourceKey
+    if default in sources:
+        dialog.SetSelection(sources.index(default))
+    try:
+        if dialog.ShowModal() != wx.ID_OK:
+            return
+        source_name = dialog.GetStringSelection()
+    finally:
+        dialog.Destroy()
+
+    source_keys = pipeline.dataSources[source_name].keys()
+    filters = {'error_x': [0, 10]} if 'error_x' in source_keys else {}
+    if 'sig' in source_keys:
         dialog = wx.TextEntryDialog(None, 'Diameter (nm): ', 'Enter Fiducial Size', str(pipeline.mdh.getOrDefault('Analysis.FiducialSize', 1000)))
 
         sig = [330., 370.]
@@ -39,19 +60,24 @@ def drift_correct(pipeline):
 
         filters['sig'] = sig
 
-    if 'fitError_z0' in pipeline.keys():
+    if 'fitError_z0' in source_keys:
         filters['fitError_z0'] = [0,30]
 
     recipe = pipeline.recipe
-    filt_fiducials = FilterTable(recipe, inputName='Fiducials',
+    filt_fiducials = FilterTable(recipe, inputName=source_name,
                                   outputName='filtered_fiducials', filters=filters)
     
-    filt_fiducials.configure_traits(kind='modal')
+    if not filt_fiducials.configure_traits(kind='modal'):
+        return
     #print('Adding fiducial filter module')
     #recipe.add_module(filt_fiducials)
     
     dbs = DBSCANClustering(recipe,inputName='filtered_fiducials', outputName='clumped_fiducials', columns=['x', 'y'],
                                        searchRadius=500, minClumpSize=10, clumpColumnName='fiducialID')
+    clustering_view = View(Item('searchRadius'), Item('minClumpSize'),
+                           title='Fiducial clustering', buttons=['OK', 'Cancel'])
+    if not dbs.configure_traits(view=clustering_view, kind='modal'):
+        return
     recipe.add_modules_and_execute([filt_fiducials, dbs])
     
     
