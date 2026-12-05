@@ -64,7 +64,6 @@ class DataSource(XYZTCDataSource):
             
         except:
             try:
-                logger.exception('dim info not found as table attribute, trying metadata')
                 dimorder = self.mdh['DimOrder']
                 if isinstance(dimorder, bytes):
                     dimorder = dimorder.decode()

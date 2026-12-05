@@ -121,6 +121,38 @@ def test_h5_pzf_put_file():
         shutil.rmtree(tempdir)
 
 
+def test_h5_pzf_dimension_metadata(tmp_path, caplog):
+    from PYME.IO import h5File, PZFFormat
+    from PYME.IO.DataSources import HDFDataSource
+
+    filename = str(tmp_path / 'cluster-spool.h5')
+    frame = np.arange(24, dtype=np.uint16).reshape((4, 6))
+    metadata = MetaDataHandler.DictMDHandler(
+        {'DimOrder': 'XYCZT', 'SizeC': 1, 'SizeT': 1, 'SizeZ': 2}
+    )
+    writer = h5File.H5File(filename, 'a')
+    with writer:
+        writer.put_file('metadata.json', metadata.to_JSON())
+        for index in range(2):
+            writer.put_file(
+                'frame%05d.pzf' % index, PZFFormat.dumps(frame + index, frameNum=index)
+            )
+    writer.flush()
+    writer.flush()
+    writer.wait_close()
+
+    reader = HDFDataSource.DataSource(filename)
+    try:
+        assert tuple(reader.shape) == (4, 6, 2, 1, 1)
+        np.testing.assert_array_equal(reader.getSlice(1), frame + 1)
+        assert not any(
+            record.name == HDFDataSource.__name__ and record.levelname == 'ERROR'
+            for record in caplog.records
+        )
+    finally:
+        reader.release()
+
+
 def test_h5r():
     data = tabular.ColumnSource(x=1e3*np.random.randn(1000), y=1e3*np.random.randn(1000), z=1e3*np.random.randn(1000))
 
