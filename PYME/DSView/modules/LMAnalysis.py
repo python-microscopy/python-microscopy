@@ -1000,7 +1000,7 @@ class LMAnalyser2(Plugin):
 
                 plt.title('Test frame: filtered image and localizations')
                 plt.legend(loc='upper left', bbox_to_anchor=(1.02, 1))
-                plt.tight_layout()
+                plt.subplots_adjust(right=0.68)
                 
                 if 'tIm' in dir(ft.ofd):
                     plt.figure()
@@ -1014,7 +1014,7 @@ class LMAnalyser2(Plugin):
                              label='Fitted localizations')
                     plt.title('Test frame: detection threshold')
                     plt.legend(loc='upper left', bbox_to_anchor=(1.02, 1))
-                    plt.tight_layout()
+                    plt.subplots_adjust(right=0.68)
 
                 if ft.driftEst:
                     try:
@@ -1053,8 +1053,8 @@ class LMAnalyser2(Plugin):
                 plt.plot(res.results['fitResults']['x0']/vx, res.results['fitResults']['y0']/vy, 'ow',
                          label='Fitted localizations')
                 plt.title('Test frame: background-subtracted image')
-                plt.legend(loc='upper left', bbox_to_anchor=(1.02, 1))
-                plt.tight_layout()
+                plt.legend(loc='upper left', bbox_to_anchor=(1.02, 1), facecolor='0.55')
+                plt.subplots_adjust(right=0.68)
                 pass
 
             plt.show()
