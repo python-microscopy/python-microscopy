@@ -92,7 +92,7 @@ class SnapshotSettings(traits.HasTraits):
                     ], buttons=['OK']) #TODO - should we have cancel? Traits update whilst being edited and cancel doesn't roll back
 
 
-def save_snapshot(canvas):
+def save_snapshot(canvas, image_bounds=None):
     #FIXME - This is the WRONG way to do pixel sizes - we should be using a value in nm
     # we also shouldn't be calling a static method of an unrelated class to do this.
     #pixel_size = float(VideoPanel.ask(canvas, message='Please enter the pixel size (1 pixel on the screen = x pixel '
@@ -106,7 +106,11 @@ def save_snapshot(canvas):
         pixel_size=None
         #dlg.Destroy()
 
-        settings = SnapshotSettings(_view_pixelsize=canvas.pixelsize, viewport_size_px=canvas.view_port_size)
+        size = {'viewport_size_px': canvas.view_port_size}
+        if image_bounds is not None:
+            size = {'_width_nm': image_bounds.x1 - image_bounds.x0,
+                    '_height_nm': image_bounds.y1 - image_bounds.y0}
+        settings = SnapshotSettings(_view_pixelsize=canvas.pixelsize, **size)
         settings.configure_traits(kind='modal')
     
         #file_name = wx.FileSelector('Save current view as', wildcard="PNG files(*.png)|*.png",
@@ -114,7 +118,10 @@ def save_snapshot(canvas):
         
         if settings.filename:
             # snap = canvas.getIm(pixel_size, GL_LUMINANCE)
-            snap = canvas.getIm(settings.pixelsize, GL_RGB)
+            if image_bounds is None:
+                snap = canvas.getIm(settings.pixelsize, GL_RGB)
+            else:
+                snap = canvas.getIm(settings.pixelsize, GL_RGB, image_bounds=image_bounds)
             print(snap.dtype, snap.shape, snap.max())
             if snap.ndim == 3:
                 img = PIL.Image.fromarray(snap.transpose(1, 0, 2))
@@ -131,5 +138,21 @@ def save_snapshot(canvas):
                 img.save('{}'.format(settings.filename))
 
 
+def save_data_bounds_snapshot(canvas, pipeline):
+    """Save a top-down snapshot of the currently selected localizations."""
+    from PYME.IO.image import ImageBounds
+
+    if len(pipeline['x']) == 0:
+        wx.MessageBox('There are no localizations to snapshot.', 'Data bounds snapshot')
+        return
+    bounds = ImageBounds.estimateFromSource(pipeline)
+    if bounds.x1 <= bounds.x0 or bounds.y1 <= bounds.y0:
+        wx.MessageBox('The selected data has no two-dimensional extent.', 'Data bounds snapshot')
+        return
+    save_snapshot(canvas, image_bounds=bounds)
+
+
 def Plug(vis_fr):
     vis_fr.AddMenuItem('View', 'Save Snapshot', lambda e: save_snapshot(vis_fr.glCanvas))
+    vis_fr.AddMenuItem('View', 'Save Data Bounds Snapshot (2D)',
+                       lambda e: save_data_bounds_snapshot(vis_fr.glCanvas, vis_fr.pipeline))
