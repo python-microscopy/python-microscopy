@@ -142,7 +142,8 @@ def save_data_bounds_snapshot(canvas, pipeline):
     """Save a top-down snapshot of the currently selected localizations."""
     from PYME.IO.image import ImageBounds
 
-    if len(pipeline['x']) == 0:
+    if (pipeline.output is None or not {'x', 'y'}.issubset(pipeline.keys())
+            or len(pipeline['x']) == 0):
         wx.MessageBox('There are no localizations to snapshot.', 'Data bounds snapshot')
         return
     bounds = ImageBounds.estimateFromSource(pipeline)
