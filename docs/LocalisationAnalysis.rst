@@ -114,6 +114,21 @@ Flatfield Map:        An image used for flatfielding (gain correction) with sCMO
 Some fit modules will also display custom settings.
 
 
+Fitting with a measured PSF
+---------------------------
+
+For single-colour 3D fitting with a measured point spread function (PSF),
+follow :ref:`PSF Extraction <psfextraction>` and save the extracted PSF
+from its own dh5view window with **File → Save As**. Choose the
+``.tif`` format so the stack retains the PSF voxel sizes.
+
+Open the localisation data in dh5view and select **InterpFitR** under
+**Analysis → Type**. In the **PSF** row, click **Set** and choose the
+saved TIFF. The fitter uses cubic-spline interpolation of this measured
+PSF by default. If you are running analysis across multiple machines,
+choose a PSF path the analysis workers can read.
+
+
 Starting the fitting
 ====================
 
