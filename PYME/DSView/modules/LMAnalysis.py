@@ -974,9 +974,11 @@ class LMAnalyser2(Plugin):
                 d = ft.ofd.filteredData.T
                 #d = ft.data.squeeze().T
                 plt.imshow(d, cmap=plt.cm.hot, interpolation='nearest', clim=(np.median(d.ravel()), d.max()))
-                plt.plot([p.x for p in ft.ofd], [p.y for p in ft.ofd], 'o', mew=2, mec='g', mfc='none', ms=9)
+                plt.plot([p.x for p in ft.ofd], [p.y for p in ft.ofd], 'o', mew=2, mec='g', mfc='none', ms=9,
+                         label='Detected objects')
                 if ft.driftEst:
-                    plt.plot([p.x for p in ft.ofdDr], [p.y for p in ft.ofdDr], 'o', mew=2, mec='b', mfc='none', ms=19)
+                    plt.plot([p.x for p in ft.ofdDr], [p.y for p in ft.ofdDr], 'o', mew=2, mec='b', mfc='none', ms=19,
+                             label='Detected fiducials')
                 #if ft.fitModule in remFitBuf.splitterFitModules:
                 #        plot([p.x for p in ft.ofd], [d.shape[0] - p.y for p in ft.ofd], 'o', mew=2, mec='g', mfc='none', ms=9)
                 #axis('tight')
@@ -989,10 +991,16 @@ class LMAnalyser2(Plugin):
                     
                 vx, vy, _ = self.image.voxelsize_nm
                 
-                plt.plot(res.results['fitResults']['x0']/vx, res.results['fitResults']['y0']/vy, '+b', mew=2)
+                plt.plot(res.results['fitResults']['x0']/vx, res.results['fitResults']['y0']/vy, '+b', mew=2,
+                         label='Fitted localizations')
                 
                 if 'startParams' in res.results.dtype.names:
-                    plt.plot(res.results['startParams']['x0']/vx, res.results['startParams']['y0']/vy, 'xc', mew=2)
+                    plt.plot(res.results['startParams']['x0']/vx, res.results['startParams']['y0']/vy, 'xc', mew=2,
+                             label='Initial fit positions')
+
+                plt.title('Test frame: filtered image and localizations')
+                plt.legend(loc='upper left', bbox_to_anchor=(1.02, 1))
+                plt.subplots_adjust(right=0.68)
                 
                 if 'tIm' in dir(ft.ofd):
                     plt.figure()
@@ -1002,7 +1010,11 @@ class LMAnalyser2(Plugin):
                     plt.ylim(d.shape[0], 0)
                     plt.xticks([])
                     plt.yticks([])
-                    plt.plot(res.results['fitResults']['x0']/vx, res.results['fitResults']['y0']/vy, '+b')
+                    plt.plot(res.results['fitResults']['x0']/vx, res.results['fitResults']['y0']/vy, '+b',
+                             label='Fitted localizations')
+                    plt.title('Test frame: detection threshold')
+                    plt.legend(loc='upper left', bbox_to_anchor=(1.02, 1))
+                    plt.subplots_adjust(right=0.68)
 
                 if ft.driftEst:
                     try:
@@ -1038,7 +1050,11 @@ class LMAnalyser2(Plugin):
                 
                 vx, vy, _ = self.image.voxelsize_nm
                 
-                plt.plot(res.results['fitResults']['x0']/vx, res.results['fitResults']['y0']/vy, 'ow')
+                plt.plot(res.results['fitResults']['x0']/vx, res.results['fitResults']['y0']/vy, 'ow',
+                         label='Fitted localizations')
+                plt.title('Test frame: background-subtracted image')
+                plt.legend(loc='upper left', bbox_to_anchor=(1.02, 1), facecolor='0.55')
+                plt.subplots_adjust(right=0.68)
                 pass
 
             plt.show()
