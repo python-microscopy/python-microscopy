@@ -29,26 +29,54 @@
 
 # Try/pass removed to reveal loading issues
 # unclear why try ... pass block was present in the first place TODO - check for potential regressions caused by removal
+import atexit
+import threading
+
 import javabridge
 import bioformats
 
-numVMRefs = 0
+_vm_started = False
+_vm_lock = threading.Lock()
+
+
+def _start_vm():
+    javabridge.start_vm(class_path=bioformats.JARS, run_headless=True)
+
+
+def _start_vm_with_daemon_monitor():
+    """Start a daemon JVM monitor on Python versions without a pre-join hook."""
+    errors = []
+
+    def start_on_daemon():
+        try:
+            _start_vm()
+            if javabridge.get_env() is not None:
+                javabridge.detach()
+        except BaseException as error:
+            errors.append(error)
+
+    starter = threading.Thread(target=start_on_daemon, daemon=True)
+    starter.start()
+    starter.join()
+    if errors:
+        raise errors[0]
+    javabridge.attach()
+    atexit.register(javabridge.kill_vm)
+
 
 def ensure_VM():
-    global numVMRefs
-    
-    if numVMRefs <1:
-        javabridge.start_vm(class_path=bioformats.JARS, run_headless=True)
-    
-    numVMRefs += 1
-    
-def release_VM():
-    global numVMRefs
-    numVMRefs -=1
-    
-    if numVMRefs < 1:
-        javabridge.kill_vm()
-    
+    """Start the process's Bio-Formats JVM if needed."""
+    global _vm_started
+    with _vm_lock:
+        if not _vm_started:
+            register_early_shutdown = getattr(threading, '_register_atexit', None)
+            if register_early_shutdown is None:
+                _start_vm_with_daemon_monitor()
+            else:
+                _start_vm()
+                # Stop the non-daemon JVM monitor before Python joins it.
+                register_early_shutdown(javabridge.kill_vm)
+            _vm_started = True
 
 
 from PYME.IO.FileUtils.nameUtils import getFullExistingFilename
@@ -106,9 +134,6 @@ class BioformatsFile(bioformats.ImageReader):
                     self._series_names.append('Image {}'.format(_i))
                     
         return self._series_names
-
-    def __del__(self):
-        release_VM()
 
 class DataSource(XYTCDataSource):
     moduleName = 'BioformatsDataSource'
@@ -172,7 +197,3 @@ class DataSource(XYTCDataSource):
 
     def reloadData(self):
         pass
-    
-    # Moved to BioformatsFile
-    # def __del__(self):
-    #     release_VM()
