@@ -1,0 +1,170 @@
+@echo off
+setlocal EnableDelayedExpansion
+:: Windows installer for PYME (also run by the InnoSetup installer).
+:: Generated from install-python-microscopy.bat.in by build-install-python-microscopy.sh,
+:: which embeds a hash-locked requirements set at the end of this file.
+:: Usage: install-python-microscopy.bat [--dest <path>] [--yes]   (default: %USERPROFILE%\PYME)
+::
+:: Context A (CI/dev): uv is expected to be in PATH already.
+:: Context B (end-user): uv.exe is downloaded into <dest>\bin if not found.
+
+:: ---- Configuration (keep in sync with install-python-microscopy.sh.in) ----
+set "TARGET_PYTHON=3.13"
+set "ENTRY_POINTS=PYMEAcquire PYMEImage PYMEVis PYMEClusterOfOne"
+set "DEFAULT_DEST=%USERPROFILE%\PYME"
+
+:: Capture our own path before SHIFT changes %0.
+set "PYME_INSTALLER=%~f0"
+set "DEST=%DEFAULT_DEST%"
+set "ASSUME_YES=0"
+
+:: ---- Arguments ----
+:: cmd treats '=' as an argument separator, so --dest=<path> also works.
+:parse_args
+if "%~1"=="" goto :args_done
+if /i "%~1"=="--dest" (
+    if "%~2"=="" (echo ERROR: --dest requires a path & exit /b 1)
+    set "DEST=%~2"
+    shift
+    shift
+    goto :parse_args
+)
+if /i "%~1"=="--yes" (set "ASSUME_YES=1" & shift & goto :parse_args)
+if /i "%~1"=="-y"    (set "ASSUME_YES=1" & shift & goto :parse_args)
+if /i "%~1"=="--help" goto :usage
+if /i "%~1"=="-h"     goto :usage
+if "%~1"=="/?"        goto :usage
+echo Unknown argument: %~1 (run '%~nx0 --help' for usage) 1>&2
+exit /b 1
+
+:usage
+echo Usage: %~nx0 [--dest ^<path^>] [--yes]
+echo   Installs PYME into a self-contained directory using uv.
+echo   Default: %DEFAULT_DEST%
+echo   --yes    replace an existing installation without prompting
+exit /b 0
+
+:args_done
+:: Absolute path, so messages show exactly what will be touched.
+for %%I in ("!DEST!") do set "DEST=%%~fI"
+
+:: ---- Existing installation ----
+:: Only the items this script creates are removed, so other files in DEST
+:: (e.g. the InnoSetup uninstaller) are left alone.
+if exist "!DEST!\venv\" (
+    echo WARNING: an existing PYME installation was found in "!DEST!".
+    echo          Continuing will replace its Python environment and launchers.
+    if not "!ASSUME_YES!"=="1" (
+        set "REPLY="
+        set /p "REPLY=Type the full word 'yes' to overwrite: "
+        if not "!REPLY!"=="yes" (echo Aborted; nothing was changed. & exit /b 1)
+    )
+    call :remove_previous
+    if errorlevel 1 exit /b 1
+)
+
+echo ==^> Installing PYME to: !DEST!
+if not exist "!DEST!\" (
+    mkdir "!DEST!" || (echo ERROR: could not create "!DEST!" & exit /b 1)
+)
+
+:: ---- Ensure uv is available ----
+where uv >nul 2>&1
+if not errorlevel 1 (
+    set "UV=uv"
+) else (
+    call :download_uv
+    if errorlevel 1 exit /b 1
+)
+
+:: Keep the managed runtime in uv's per-user data directory, not on PATH.
+:: The venv refers to this stable location so the DEST directory can be moved.
+set "UV_PYTHON_INSTALL_BIN=0"
+
+echo ==^> Installing managed Python !TARGET_PYTHON!...
+"!UV!" python install !TARGET_PYTHON!
+if errorlevel 1 (echo ERROR: uv python install failed & exit /b 1)
+
+echo ==^> Creating relocatable virtual environment...
+"!UV!" venv --relocatable --managed-python --python !TARGET_PYTHON! "!DEST!\venv"
+if errorlevel 1 (echo ERROR: venv creation failed & exit /b 1)
+
+:: ---- Extract the embedded requirements (everything after the marker label) ----
+set "TMP_REQS=%TEMP%\pyme-requirements-%RANDOM%%RANDOM%.txt"
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "$l = @(Get-Content -LiteralPath $env:PYME_INSTALLER);" ^
+    "$i = [Array]::IndexOf($l, ':__EMBEDDED_REQUIREMENTS__');" ^
+    "if ($i -lt 0 -or $i -ge $l.Count - 1 -or $l -contains '___EMBEDDED_REQUIREMENTS_PLACEHOLDER___') { exit 1 };" ^
+    "$l[($i + 1)..($l.Count - 1)] | Set-Content -LiteralPath $env:TMP_REQS -Encoding ASCII"
+if errorlevel 1 (
+    echo ERROR: no embedded requirements found. Build this installer with
+    echo        build-install-python-microscopy.sh rather than running the template.
+    exit /b 1
+)
+
+echo ==^> Syncing frozen package set...
+"!UV!" pip sync "!TMP_REQS!" --python "!DEST!\venv\Scripts\python.exe" --require-hashes
+set "SYNC_ERR=!errorlevel!"
+del "!TMP_REQS!" >nul 2>&1
+if not "!SYNC_ERR!"=="0" (echo ERROR: package installation failed & exit /b 1)
+
+:: ---- Top-level entry point wrappers ----
+for %%e in (%ENTRY_POINTS%) do call :mk_wrapper "%%e"
+
+:: ---- Activated-console helper ----
+(
+    echo @echo off
+    echo cmd.exe /k "%%~dp0venv\Scripts\activate.bat"
+) > "!DEST!\pyme-console.cmd"
+
+echo.
+echo ==^> Done.
+echo     Entry points:      %ENTRY_POINTS%
+echo     Add to PATH:       !DEST!
+echo     Activated console: !DEST!\pyme-console.cmd
+exit /b 0
+
+
+:: ----------------------------------------------------------------
+:remove_previous
+:: Removes everything a previous run of this script created.
+rd /s /q "!DEST!\venv" 2>nul
+if exist "!DEST!\venv\" (echo ERROR: could not remove "!DEST!\venv" - is PYME still running? & exit /b 1)
+if exist "!DEST!\bin\" rd /s /q "!DEST!\bin"
+for %%e in (%ENTRY_POINTS%) do if exist "!DEST!\%%e.cmd" del "!DEST!\%%e.cmd"
+if exist "!DEST!\pyme-console.cmd" del "!DEST!\pyme-console.cmd"
+exit /b 0
+
+
+:: ----------------------------------------------------------------
+:download_uv
+:: Downloads uv.exe (x86-64) into DEST\bin\ via curl + PowerShell.
+:: Requires Windows 10 1803+ (curl.exe built-in).
+if not exist "!DEST!\bin\" mkdir "!DEST!\bin"
+set "UV_ZIP=%TEMP%\uv_download_%RANDOM%.zip"
+echo ==^> uv not found; downloading (x86-64)...
+curl -fsSLo "!UV_ZIP!" "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+if errorlevel 1 (echo ERROR: Failed to download uv & exit /b 1)
+powershell -NoProfile -Command "Expand-Archive -LiteralPath $env:UV_ZIP -DestinationPath (Join-Path $env:DEST 'bin') -Force"
+if errorlevel 1 (echo ERROR: Failed to extract uv & exit /b 1)
+del "!UV_ZIP!"
+set "UV=!DEST!\bin\uv.exe"
+exit /b 0
+
+
+:: ----------------------------------------------------------------
+:mk_wrapper
+:: Uses %~dp0 so wrappers stay valid if the install folder is moved.
+set "_EP=%~1"
+(
+    echo @echo off
+    echo "%%~dp0venv\Scripts\!_EP!.exe" %%*
+) > "!DEST!\!_EP!.cmd"
+exit /b 0
+
+
+:: ----------------------------------------------------------------
+:: Everything after the marker label below is the hash-locked requirements set
+:: inserted by build-install-python-microscopy.sh. It is data and never executed.
+:__EMBEDDED_REQUIREMENTS__
+___EMBEDDED_REQUIREMENTS_PLACEHOLDER___

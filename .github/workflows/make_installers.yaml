@@ -10,11 +10,15 @@ permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  # Compile one universal, hash-locked requirements set and embed it in both the
+  # Linux/macOS (.sh) and Windows (.bat) install scripts.
+  scripts:
+    runs-on: ubuntu-latest
     if: >
       github.event_name == 'workflow_dispatch' ||
       github.event.workflow_run.conclusion == 'success'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       - uses: actions/checkout@v4
@@ -22,52 +26,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
 
-      - name: Build bundle
-        shell: cmd
-        run: installers\install-python-microscopy.bat bundle
-
-      - name: Get installed version
-        id: version
-        shell: pwsh
-        run: |
-          $v = & "bundle\python\python.exe" `
-            -c "import importlib.metadata; print(importlib.metadata.version('python-microscopy'))"
-          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-            /DAppSourceDir="$env:GITHUB_WORKSPACE\bundle" `
-            /DAppVersion="${{ steps.version.outputs.version }}" `
-            installers\windows\pyme_setup.iss
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PYME-${{ steps.version.outputs.version }}-windows-installer
-          path: installers\windows\Output\PYME-*-setup.exe
-
-      - name: Attach to release
-        if: github.event_name == 'workflow_run'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.version }}
-          files: installers/windows/Output/PYME-*-setup.exe
-
-  unix:
-    runs-on: macos-latest
-    if: >
-      github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v5
-
-      - name: Build install script
+      - name: Build install scripts
         run: bash installers/build-install-python-microscopy.sh
 
       - name: Get package version
@@ -79,12 +38,53 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PYME-${{ steps.version.outputs.version }}-unix-install-script
-          path: installers/install-python-microscopy.sh
+          name: PYME-${{ steps.version.outputs.version }}-install-scripts
+          path: |
+            installers/install-python-microscopy.sh
+            installers/install-python-microscopy.bat
 
       - name: Attach to release
         if: github.event_name == 'workflow_run'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.version }}
-          files: installers/install-python-microscopy.sh
+          files: |
+            installers/install-python-microscopy.sh
+            installers/install-python-microscopy.bat
+
+  windows:
+    needs: scripts
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download install scripts
+        uses: actions/download-artifact@v4
+        with:
+          name: PYME-${{ needs.scripts.outputs.version }}-install-scripts
+          path: installers
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc `
+            /DInstallScript="$env:GITHUB_WORKSPACE\installers\install-python-microscopy.bat" `
+            /DAppVersion="${{ needs.scripts.outputs.version }}" `
+            installers\windows\pyme_setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PYME-${{ needs.scripts.outputs.version }}-windows-installer
+          path: installers\windows\Output\PYME-*-setup.exe
+
+      - name: Attach to release
+        if: github.event_name == 'workflow_run'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.scripts.outputs.version }}
+          files: installers/windows/Output/PYME-*-setup.exe
