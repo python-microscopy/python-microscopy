@@ -434,7 +434,7 @@ class BoolParam(MDParam):
         mdh[self.paramName] = self.cbValue.GetValue()  
 
     def updateValue(self, mdh, **kwargs):
-        self.cbValue.SetValue(mdh.getOrDefault(self.paramName, self.default))
+        self.cbValue.SetValue(bool(mdh.getOrDefault(self.paramName, self.default)))
 
     def formField(self):
         from django import forms
